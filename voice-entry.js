@@ -52,7 +52,7 @@ function parseLine(raw,defaultRow){
  const m=s.match(/^(?:bai|stt|so|dong)\s+(.+?)\s+(?:diem|la|duoc)\s+(.+)$/);
  if(m){row=num(m[1]);point=m[2];}
  else{const t=s.match(/^(?:diem|duoc|la)\s+(.+)$/);if(t)point=t[1];}
- if(!Number.isInteger(row)||row<1||row>50)return {error:'Hãy đọc rõ STT bài từ 1 đến 50, ví dụ “Bài 12 điểm tám phẩy năm”.'};
+ if(!Number.isInteger(row)||row<1||row>(inputs().length||50))return {error:'Hãy đọc rõ STT bài từ 1 đến '+(inputs().length||50)+', ví dụ “Bài 12 điểm tám phẩy năm”.'};
  const value=parseScore(point);
  return value===null?{error:'Không nhận rõ điểm. Hãy đọc “bài 12 điểm tám phẩy năm”.'}:{row,value};
 }
@@ -269,7 +269,7 @@ function mount(){
  const locked=!inputs().some(e=>!e.disabled);
  const node=document.createElement('section');node.id='q20-panel';node.className='q20-panel screen-only';
  node.innerHTML=`<div class="q20-title"><strong>🎙️ Nhập & dò điểm</strong><span>Không tự lưu</span></div>
- <div class="q20-controls"><button type="button" class="q20-btn" id="q20-mic" ${locked?'disabled':''} aria-pressed="false">🎙️ Đọc điểm liên tục</button><label><input type="checkbox" id="q20-echo" checked> Đọc lại</label><label>Từ bài <input id="q20-from" type="number" min="1" max="50" value="1" aria-label="Bắt đầu đọc dò từ bài"></label><button class="q20-btn" type="button" id="q20-read">🔊 Dò điểm</button><button class="q20-btn" type="button" id="q21-prev" aria-label="Bài trước">◀ Trước</button><button class="q20-btn" type="button" id="q21-pause">⏸ Tạm dừng</button><button class="q20-btn" type="button" id="q21-next" aria-label="Bài tiếp">Tiếp ▶</button><button class="q20-btn" type="button" id="q20-stop">■ Dừng</button></div>
+ <div class="q20-controls"><button type="button" class="q20-btn" id="q20-mic" ${locked?'disabled':''} aria-pressed="false">🎙️ Đọc điểm liên tục</button><label><input type="checkbox" id="q20-echo" checked> Đọc lại</label><label>Từ bài <input id="q20-from" type="number" min="1" max="${inputs().length}" value="1" aria-label="Bắt đầu đọc dò từ bài"></label><button class="q20-btn" type="button" id="q20-read">🔊 Dò điểm</button><button class="q20-btn" type="button" id="q21-prev" aria-label="Bài trước">◀ Trước</button><button class="q20-btn" type="button" id="q21-pause">⏸ Tạm dừng</button><button class="q20-btn" type="button" id="q21-next" aria-label="Bài tiếp">Tiếp ▶</button><button class="q20-btn" type="button" id="q20-stop">■ Dừng</button></div>
  <div class="q21-settings"><label>Giọng <select id="q21-voice" aria-label="Giọng đọc tiếng Việt"><option value="recorded" selected>Tiếng Việt rõ chữ – có sẵn</option></select></label><label>Tốc độ <select id="q21-rate"><option value="0.8">Chậm</option><option value="1" selected>Bình thường</option><option value="1.1">Nhanh</option></select></label><label>Nghỉ <select id="q21-gap"><option value="800">0,8 giây</option><option value="1200" selected>1,2 giây</option><option value="1600">1,6 giây</option><option value="2000">2 giây</option></select></label><button type="button" class="q20-btn" id="q21-preview">🔊 Nghe mẫu</button></div>
  <p id="q21-voice-note" class="q21-note"></p><p id="q20-status" role="status"></p>`;
  toolbar.insertAdjacentElement('afterend',node);
