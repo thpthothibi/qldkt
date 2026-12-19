@@ -58,7 +58,7 @@
       clearJwt();
     }
   });
-  const readActions = new Set(['getProfileSignature','saveProfileSignature','bootstrap','list','loadRecord','users','audit','pilotStatus','pilot50SaveRecord','pilotCreateMapping','teacherImportStatus','importTeacher','passwordReady','changePassword','roomChoices','listPage','phachAuditPage','phachAuditCheck','phachVerifyBatch','reportPage','recordBatch','saveRecord','reopen','import','correctMapping','addConfig','periodMatrix','savePeriodMatrix','resetPassword','setActive','setSubject','hqgdSaveMatrix','hqgdSetDepartment','hqgdSetRole','hqgdDirectory','hqgdDispatch','hqgdInbox','hqgdRevoke','hqgdTemplateList','hqgdClassAverages','hqgdAssignments','hqgdSaveAssignments','hqgdTeacherDirectory','hqgdReportSave','hqgdReportList','hqgdReportGet','deleteRecord']);
+  const readActions = new Set(['getProfileSignature','saveProfileSignature','bootstrap','list','loadRecord','users','audit','pilotStatus','pilot50SaveRecord','pilotCreateMapping','teacherImportStatus','importTeacher','passwordReady','changePassword','roomChoices','listPage','phachAuditPage','phachAuditCheck','phachVerifyBatch','reportPage','recordBatch','saveRecord','reopen','import','correctMapping','addConfig','periodMatrix','savePeriodMatrix','resetPassword','setActive','setSubject','hqgdSaveMatrix','hqgdSetDepartment','hqgdSetRole','hqgdDirectory','hqgdDispatch','hqgdInbox','hqgdRevoke','hqgdTemplateList','hqgdClassAverages','hqgdAssignments','hqgdSaveAssignments','hqgdTeacherDirectory','hqgdReportSave','hqgdReportList','hqgdReportGet','deleteRecord','rosterPreview','rosterBegin','rosterStep']);
   window.HTBRemote = async (action,payload={},options={}) => {
     if(!readActions.has(action))throw Error('Thao tác API không được hỗ trợ. Hãy tải lại trang hoặc kiểm tra phiên bản web.');
     if(action==='pilot50SaveRecord' && (config.enablePilotUI!==true || !Array.isArray(payload?.rows) || payload.rows.length!==50)) throw Error('Phiếu thử không hợp lệ.');
@@ -66,7 +66,7 @@
     if(typeof action !== 'string' || !action || !payload || typeof payload !== 'object' || Array.isArray(payload)) throw Error('Yêu cầu không hợp lệ.');
     const controller = new AbortController(),externalAbort=()=>controller.abort();
     if(options.signal?.aborted)controller.abort();else options.signal?.addEventListener('abort',externalAbort,{once:true});
-    const timer = setTimeout(()=>controller.abort(),action==='reportPage'?20000:action==='hqgdSaveMatrix'?120000:30000);
+    const timer = setTimeout(()=>controller.abort(),action.startsWith('roster')?90000:action==='reportPage'?20000:action==='hqgdSaveMatrix'?120000:30000);
     const abortable=promise=>new Promise((resolve,reject)=>{const abort=()=>reject(Object.assign(Error('Aborted'),{name:'AbortError'}));if(controller.signal.aborted){abort();return;}controller.signal.addEventListener('abort',abort,{once:true});Promise.resolve(promise).then(resolve,reject).finally(()=>controller.signal.removeEventListener('abort',abort));});
     try {
       const token=await abortable(jwt());
