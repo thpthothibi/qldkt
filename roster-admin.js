@@ -20,7 +20,7 @@ document.addEventListener('click',e=>{
  const mode=button.dataset.roster,replace=mode==='replace',verb=replace?'THAY':'XÓA';
  const year=S.year,period=S.period,token=S.token;
  if(!year||!period)return toast('Chọn năm học và đợt kiểm tra trước.',true);
- modal(`<h2>${replace?'Thay thế':'Xóa'} danh sách theo khối</h2>
+ modal(`<h2>${replace?'Thay thế':'Xóa'} danh sách theo khối · Q44</h2>
  <p>${esc(year)} · ${esc(period)}</p>
  <p>Áp dụng cho <b>tất cả môn và phòng</b> của khối, kể cả khi đang lọc một môn.</p>
  <label class="field">Khối<select id="raGrade">${options(['10','11','12'],'','Chọn khối')}</select></label>
@@ -30,6 +30,7 @@ document.addEventListener('click',e=>{
  <label id="raRecovery" hidden><input id="raRestart" type="checkbox"> Bắt đầu lại với bản sao hoặc tệp thay thế khác. Dữ liệu dở dang sẽ bị xóa.</label>
  <p id="raCompare" style="white-space:pre-line;max-height:24vh;overflow:auto"></p>
  <label id="raOmit" hidden><input type="checkbox" id="raAccept"> Tôi đồng ý bỏ các môn không có trong tệp mới.</label>
+ <div id="raAudit" hidden><p>Chọn bản sao Excel đầy đủ đã tải trước khi xóa để đối chiếu. Tệp được đọc trên máy của bạn.</p><input id="raOriginal" type="file" accept=".xlsx" style="max-width:100%"><p id="raMatch" role="status"></p><label class="field">Gõ <b id="raCount"></b><input id="raVerify" autocomplete="off"></label></div>
  <label class="field">Gõ <b id="raWord"></b> để xác nhận<input id="raText" autocomplete="off"></label></div>
  <p id="raError" class="error" role="alert"></p>
  <div class="modal-actions"><button data-action="close" id="raClose">Hủy</button>
@@ -37,6 +38,22 @@ document.addEventListener('click',e=>{
  const [grade,info,panel,backup,file,compare,word,input,error,go,close]=
  ['Grade','Info','Panel','Backup','File','Compare','Word','Text','Error','Go','Close'].map(id=>$('#ra'+id));
  let seq=0,snap=null,lines=[],saved=false;
+ const audit=$('#raAudit'),originalFile=$('#raOriginal'),match=$('#raMatch'),count=$('#raCount'),verify=$('#raVerify');
+ let matched=false;
+ verify.oninput=()=>check();
+ originalFile.onchange=async()=>{
+   const ref=snap,f=originalFile.files[0];matched=false;verify.value=input.value=match.textContent='';check();
+   if(!ref||!f)return;
+   try{
+     await loadExcel();const b=XLSX.read(await f.arrayBuffer(),{type:'array',cellText:true});
+     if(ref!==snap||originalFile.files[0]!==f)return;
+     const grid=XLSX.utils.sheet_to_json(b.Sheets[b.SheetNames[0]],{header:1,raw:false,defval:'',blankrows:false});
+     if(b.SheetNames.length!==1||JSON.stringify(grid.shift())!==JSON.stringify(headers)||grid.length!==ref.job.before||grid.some(a=>String(a[0])!==grade.value))throw Error('Sai mẫu, khối hoặc số dòng ban đầu. Chưa thể tiếp tục.');
+     const keys=new Set(grid.map(a=>JSON.stringify(a.map(String))));
+     if(ref.rows.some(a=>!keys.delete(JSON.stringify(a.map(v=>String(v).replace(/^[=+@-]/,x=>"'"+x))))))throw Error('Có dòng khác bản sao. Đã khóa thao tác.');
+     matched=true;match.textContent='Đã đối chiếu đủ '+ref.rows.length+' dòng còn lại với bản sao.';check();
+   }catch(e){if(ref===snap)match.textContent=e.message;}
+ };
  const omit=$('#raOmit'),accept=$('#raAccept');omit.hidden=true;accept.onchange=()=>{input.value='';check();};
  const restart=$('#raRestart'),recovery=$('#raRecovery');
  restart.onchange=()=>{input.value='';check();};
@@ -52,31 +69,37 @@ document.addEventListener('click',e=>{
  const headers=importDefs.roster.headers;
  const current=()=>grade.isConnected&&$('#modal').open&&isAdmin()&&S.token===token&&S.year===year&&S.period===period&&S.page==='rooms';
  const scope=()=>({year,period,grade:grade.value});
- function check(){go.disabled=S.busy||(!omit.hidden&&!accept.checked)||!current()||!saved||!snap||snap.locked!==false||(!snap.job&&!snap.rows.length)||(replace&&!lines.length)||input.value!==word.textContent;}
+ function check(){go.disabled=S.busy||(!audit.hidden&&(!matched||verify.value!==count.textContent))||(!omit.hidden&&!accept.checked)||!current()||!saved||!snap||snap.locked!==false||(!snap.job&&!snap.rows.length)||(replace&&!lines.length)||input.value!==word.textContent;}
  input.oninput=check;
  grade.onchange=async()=>{
    const id=++seq;snap=null;saved=false;lines=[];panel.hidden=true;
-   omit.hidden=true;accept.checked=false;restart.checked=false;recovery.hidden=true;backup.hidden=false;if(file)file.value='';input.value=compare.textContent=error.textContent=info.textContent='';check();
+   audit.hidden=true;matched=false;verify.value=originalFile.value=match.textContent='';omit.hidden=true;accept.checked=false;restart.checked=false;recovery.hidden=true;backup.hidden=false;if(file)file.value='';input.value=compare.textContent=error.textContent=info.textContent='';check();
    if(!grade.value)return;
    info.textContent='Đang kiểm tra danh sách và điểm toàn khối…';
    try{
      const r=await api('rosterPreview',scope());
-     while(id===seq&&current()&&!r.locked&&!r.job&&r.rows.length<r.total){
-       info.textContent='Đang tải bản sao '+r.rows.length+' / '+r.total+' dòng…';
+     if(r.q!==44)throw Error('Cần cập nhật Worker Q44 trước.');
+     while(id===seq&&current()&&!r.locked&&r.more){
+       info.textContent='Đang đếm trực tiếp · Đã đọc '+r.rows.length+' dòng…';
        const more=await api('rosterPreview',{...scope(),start:r.rows.length,version:r.version});
-       if(more.locked||more.version!==r.version||more.total!==r.total||!more.rows.length)throw Error('Danh sách vừa thay đổi. Chọn lại khối.');
-       r.rows.push(...more.rows);
+       if(more.locked||more.version!==r.version||more.q!==44)throw Error('Danh sách vừa thay đổi. Chọn lại khối.');
+       r.rows.push(...more.rows);r.ids.push(...more.ids);r.more=more.more;
      }
+     if(!r.locked&&(r.rows.length!==r.ids.length||new Set(r.ids).size!==r.rows.length))throw Error('Có dòng trùng khi đọc. Vui lòng chọn lại khối.');
      if(id!==seq||!current())return;
      if(!r?.version||typeof r.locked!=='boolean'||!Array.isArray(r.rows)||r.rows.some(a=>!Array.isArray(a)||a.length!==7||a[0]!==grade.value))throw Error('Phản hồi không hợp lệ.');
      if(r.locked){info.textContent='🔒 Khối '+grade.value+' đã có phiếu điểm, kể cả phiếu nháp. Không thể xóa hoặc thay thế.';return;}
      if(r.job){
        const j=r.job;
        if(j.mode==='replace'&&!replace){info.textContent='Đang thay danh sách. Hãy chọn Thay thế danh sách theo khối để tiếp tục.';return;}
-       snap=r;saved=true;backup.hidden=true;panel.hidden=false;
+       const n=r.rows.length,expected=j.pos||j.left;
+       if((j.pos&&n!==j.pos)||(!j.pos&&n>j.before)){info.textContent='Đã khóa. Thực tế '+n+' dòng, dự kiến '+expected+'. Giữ bản sao và kiểm tra dữ liệu.';return;}
+       snap=r;saved=!n;backup.hidden=!n;panel.hidden=false;
+       backup.textContent='Tải bản sao '+n+' dòng còn lại';
+       if(n!==expected){audit.hidden=false;count.textContent='CÒN '+n;}
        word.textContent=verb+' '+grade.value;recovery.hidden=!replace||j.mode==='delete';
        if(j.mode==='delete'&&replace)restart.checked=true;
-       info.textContent='Cập nhật đang dở. '+(replace?(j.mode==='delete'?'Chọn bản sao để khôi phục.':'Chọn lại đúng tệp Excel để tiếp tục, hoặc dùng bản sao để khôi phục.'):'Xác nhận để tiếp tục xóa.');
+       info.textContent='Ban đầu '+j.before+' dòng · Dự kiến '+expected+' · Thực tế '+n+'. '+(n?'Tải bản sao phần còn lại. ':'')+(n!==expected?'Cần đối chiếu bản sao gốc. ':'')+(replace?(j.mode==='delete'?'Chọn bản sao để khôi phục.':'Chọn lại đúng tệp Excel để tiếp tục, hoặc dùng bản sao để khôi phục.'):(n?'Chỉ xóa phần còn lại sau khi xác nhận.':'Xác nhận để hoàn tất và mở khóa. Không còn dòng nào cần xóa.'));
        return;
      }
      if(!r.rows.length){info.textContent='Khối chưa có danh sách. Dùng Nhập danh sách Excel.';return;}
@@ -87,7 +110,7 @@ document.addEventListener('click',e=>{
  };
  backup.onclick=async()=>{
    const ref=snap;
-   try{await xlsxDownload(headers,ref.rows,'DS_K'+grade.value+'_'+Date.now()+'.xlsx','Danh sách',()=>current()&&ref===snap);
+   try{await xlsxDownload(headers,ref.rows,(ref.job?'CON_LAI_K':'DS_K')+grade.value+'_'+Date.now()+'.xlsx','Danh sách',()=>current()&&ref===snap);
      if(current()&&ref===snap){saved=true;backup.textContent='Đã yêu cầu tải bản sao · Tải lại';check();}
    }catch(e){error.textContent=e.message;}
  };
@@ -117,14 +140,17 @@ document.addEventListener('click',e=>{
  };
  go.onclick=async()=>{
    check();if(go.disabled)return;
-   const payload={...scope(),version:snap.version,mode,rows:lines,confirm:input.value};
-   cancelReportSearch();S.busy=true;for(const el of [grade,file,backup,input,close,go,restart,accept])if(el)el.disabled=true;
+   const payload={...scope(),q:44,version:snap.version,mode,rows:lines,confirm:input.value};
+   cancelReportSearch();S.busy=true;for(const el of [grade,file,backup,input,close,go,restart,accept,originalFile,verify])if(el)el.disabled=true;
    info.textContent='Máy chủ đang kiểm tra lại và lưu…';
    let ok=false;
    try{
      const chain=await hashes(lines);
      if(!current())throw Error('Phiên làm việc đã thay đổi.');
      let result=snap;
+     if(!audit.hidden&&!restart.checked){
+       result=await api('rosterStep',{...payload,rows:[],reconcile:true,observed:snap.rows.length,confirmRemaining:verify.value});
+     }
      if(!snap.job||restart.checked){
        result=await api('rosterBegin',{...payload,before:snap.rows.length,restart:restart.checked});
      }else if(snap.job.root!==chain[0])throw Error('Tệp khác tệp ban đầu. Chọn đúng tệp hoặc đánh dấu bắt đầu lại.');
@@ -134,7 +160,9 @@ document.addEventListener('click',e=>{
        const j=result.job;
        info.textContent=j.left?'Đang xóa danh sách cũ · Còn '+j.left+' dòng':j.pos<j.count?'Đang ghi '+j.pos+' / '+j.count+' dòng…':'Đang kiểm tra kết quả…';
        const part=j.left?[]:lines.slice(j.pos,j.pos+45);
-       result=await api('rosterStep',{...payload,version:result.version,rows:part,next:chain[1+Math.floor(j.pos/45)]||''});
+       const start=snap.rows.length-j.left;
+       const batch=j.left?snap.rows.slice(start,start+90).map((a,i)=>[snap.ids[start+i],...a]):[];
+       result=await api('rosterStep',{...payload,batch,version:result.version,rows:part,next:chain[1+Math.floor(j.pos/45)]||''});
      }
      if(result?.committed!==true||result.count!==lines.length)throw Error('Thiếu xác nhận từ máy chủ.');
      ok=true;
