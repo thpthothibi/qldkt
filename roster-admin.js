@@ -20,17 +20,17 @@ document.addEventListener('click',e=>{
  const mode=button.dataset.roster,replace=mode==='replace',verb=replace?'THAY':'XÓA';
  const year=S.year,period=S.period,token=S.token;
  if(!year||!period)return toast('Chọn năm học và đợt kiểm tra trước.',true);
- modal(`<h2>${replace?'Thay thế':'Xóa'} danh sách theo khối · Q44</h2>
+ modal(`<h2>${replace?'Thay thế':'Xóa'} danh sách theo khối · Q45</h2>
  <p>${esc(year)} · ${esc(period)}</p>
  <p>Áp dụng cho <b>tất cả môn và phòng</b> của khối, kể cả khi đang lọc một môn.</p>
  <label class="field">Khối<select id="raGrade">${options(['10','11','12'],'','Chọn khối')}</select></label>
  <p id="raInfo" role="status"></p><div id="raPanel" hidden>
  <button id="raBackup">Tải bản sao Excel toàn khối</button>
- ${replace?'<p>Chọn một file đủ tất cả các môn, chỉ có một trang tính theo mẫu.</p><input id="raFile" type="file" accept=".xlsx,.xls,.csv" style="max-width:100%">':''}
+ ${replace?'<p>Danh sách MỚI · Chọn một file đủ mọi môn, một trang tính theo mẫu.</p><input id="raFile" type="file" accept=".xlsx,.xls,.csv" style="max-width:100%">':''}
  <label id="raRecovery" hidden><input id="raRestart" type="checkbox"> Bắt đầu lại với bản sao hoặc tệp thay thế khác. Dữ liệu dở dang sẽ bị xóa.</label>
  <p id="raCompare" style="white-space:pre-line;max-height:24vh;overflow:auto"></p>
  <label id="raOmit" hidden><input type="checkbox" id="raAccept"> Tôi đồng ý bỏ các môn không có trong tệp mới.</label>
- <div id="raAudit" hidden><p>Chọn bản sao Excel đầy đủ đã tải trước khi xóa để đối chiếu. Tệp được đọc trên máy của bạn.</p><input id="raOriginal" type="file" accept=".xlsx" style="max-width:100%"><p id="raMatch" role="status"></p><label class="field">Gõ <b id="raCount"></b><input id="raVerify" autocomplete="off"></label></div>
+ <div id="raAudit" hidden><p id="raHint">Chọn bản sao Excel đầy đủ đã tải trước khi xóa để đối chiếu. Tệp được đọc trên máy của bạn.</p><input id="raOriginal" type="file" accept=".xlsx" style="max-width:100%"><p id="raMatch" role="status"></p><label class="field">Gõ <b id="raCount"></b><input id="raVerify" autocomplete="off"></label></div>
  <label class="field">Gõ <b id="raWord"></b> để xác nhận<input id="raText" autocomplete="off"></label></div>
  <p id="raError" class="error" role="alert"></p>
  <div class="modal-actions"><button data-action="close" id="raClose">Hủy</button>
@@ -48,8 +48,9 @@ document.addEventListener('click',e=>{
      await loadExcel();const b=XLSX.read(await f.arrayBuffer(),{type:'array',cellText:true});
      if(ref!==snap||originalFile.files[0]!==f)return;
      const grid=XLSX.utils.sheet_to_json(b.Sheets[b.SheetNames[0]],{header:1,raw:false,defval:'',blankrows:false});
-     if(b.SheetNames.length!==1||JSON.stringify(grid.shift())!==JSON.stringify(headers)||grid.length!==ref.job.before||grid.some(a=>String(a[0])!==grade.value))throw Error('Sai mẫu, khối hoặc số dòng ban đầu. Chưa thể tiếp tục.');
+     if(b.SheetNames.length!==1||JSON.stringify(grid.shift())!==JSON.stringify(headers)||grid.length!==(ref.expanded?ref.rows.length:ref.job.before)||grid.some(a=>String(a[0])!==grade.value))throw Error('Sai mẫu, khối hoặc số dòng. Kiểm tra tệp cần đối chiếu.');
      const keys=new Set(grid.map(a=>JSON.stringify(a.map(String))));
+     if(keys.size!==grid.length)throw Error('Bản sao có dòng trùng.');
      if(ref.rows.some(a=>!keys.delete(JSON.stringify(a.map(v=>String(v).replace(/^[=+@-]/,x=>"'"+x))))))throw Error('Có dòng khác bản sao. Đã khóa thao tác.');
      matched=true;match.textContent='Đã đối chiếu đủ '+ref.rows.length+' dòng còn lại với bản sao.';check();
    }catch(e){if(ref===snap)match.textContent=e.message;}
@@ -93,13 +94,23 @@ document.addEventListener('click',e=>{
        const j=r.job;
        if(j.mode==='replace'&&!replace){info.textContent='Đang thay danh sách. Hãy chọn Thay thế danh sách theo khối để tiếp tục.';return;}
        const n=r.rows.length,expected=j.pos||j.left;
-       if((j.pos&&n!==j.pos)||(!j.pos&&n>j.before)){info.textContent='Đã khóa. Thực tế '+n+' dòng, dự kiến '+expected+'. Giữ bản sao và kiểm tra dữ liệu.';return;}
+       r.expanded=j.mode==='delete'&&!j.pos&&j.before===5000&&n>5000;
+       if((j.pos&&n!==j.pos)||(!j.pos&&n>j.before&&!r.expanded)){info.textContent='Đã khóa. Thực tế '+n+' dòng, dự kiến '+expected+'. Giữ bản sao và kiểm tra dữ liệu.';return;}
+       if(r.expanded&&!replace&&r.revision!==45){info.textContent='Muốn xóa riêng, cần Worker Q45. Để thay trực tiếp, chọn Thay thế danh sách theo khối với Worker Q44 hiện tại.';return;}
        snap=r;saved=!n;backup.hidden=!n;panel.hidden=false;
        backup.textContent='Tải bản sao '+n+' dòng còn lại';
        if(n!==expected){audit.hidden=false;count.textContent='CÒN '+n;}
        word.textContent=verb+' '+grade.value;recovery.hidden=!replace||j.mode==='delete';
        if(j.mode==='delete'&&replace)restart.checked=true;
-       info.textContent='Ban đầu '+j.before+' dòng · Dự kiến '+expected+' · Thực tế '+n+'. '+(n?'Tải bản sao phần còn lại. ':'')+(n!==expected?'Cần đối chiếu bản sao gốc. ':'')+(replace?(j.mode==='delete'?'Chọn bản sao để khôi phục.':'Chọn lại đúng tệp Excel để tiếp tục, hoặc dùng bản sao để khôi phục.'):(n?'Chỉ xóa phần còn lại sau khi xác nhận.':'Xác nhận để hoàn tất và mở khóa. Không còn dòng nào cần xóa.'));
+       $('#raHint').textContent='Chọn bản sao Excel đầy đủ đã tải trước khi xóa để đối chiếu.';
+       if(r.expanded){
+         const counts=new Map();
+         for(const line of r.rows)counts.set(line[1],(counts.get(line[1])||0)+1);
+         info.textContent='Tác vụ cũ dự kiến '+expected+' dòng. Đếm lại được '+n+' dòng của khối '+grade.value+'. Kiểm tra tất cả các môn trước khi xác nhận. '+(replace?'Bạn sắp thay toàn bộ phần còn lại bằng tệp mới.':'Bạn sắp xóa toàn bộ phần còn lại.');
+         compare.textContent=Array.from(counts,([k,v])=>k+'   '+v).join('\n');
+         $('#raHint').textContent='Đối chiếu bằng tệp CON_LAI_K'+grade.value+'_…xlsx vừa tải ('+n+' dòng). Giữ riêng bản sao cũ. '+(replace?'Ô phía trên dành cho danh sách MỚI. Ô dưới đây dành cho bản sao phần còn lại.':'');
+         backup.textContent='1. Tải bản sao '+n+' dòng còn lại';
+       }else info.textContent='Ban đầu '+j.before+' dòng · Dự kiến '+expected+' · Thực tế '+n+'. '+(n?'Tải bản sao phần còn lại. ':'')+(n!==expected?'Cần đối chiếu bản sao gốc. ':'')+(replace?(j.mode==='delete'?'Chọn bản sao để khôi phục.':'Chọn lại đúng tệp Excel để tiếp tục, hoặc dùng bản sao để khôi phục.'):(n?'Chỉ xóa phần còn lại sau khi xác nhận.':'Xác nhận để hoàn tất và mở khóa. Không còn dòng nào cần xóa.'));
        return;
      }
      if(!r.rows.length){info.textContent='Khối chưa có danh sách. Dùng Nhập danh sách Excel.';return;}
@@ -118,7 +129,7 @@ document.addEventListener('click',e=>{
    const id=++seq,f=file.files[0];lines=[];input.value=error.textContent=compare.textContent='';check();
    omit.hidden=true;accept.checked=false;if(!f)return;
    try{
-     if(f.size>5242880)throw Error('File vượt 5 MB.');
+     if(snap.expanded&&/^(CON_LAI_K|DS_K)/i.test(f.name))throw Error('Hãy chọn danh sách MỚI ở ô này. Bản sao dùng ở ô đối chiếu phía dưới.');if(f.size>5242880)throw Error('File vượt 5 MB.');
      await loadExcel();const book=XLSX.read(await f.arrayBuffer(),{type:'array',cellText:true});
      if(!current()||id!==seq)return;
      if(book.SheetNames.length!==1)throw Error('Gộp tất cả môn vào một trang tính trước khi thay.');
@@ -133,8 +144,8 @@ document.addEventListener('click',e=>{
      const counts=a=>{const m=new Map();for(const row of a)m.set(row[1],(m.get(row[1])||0)+1);return m;};
      const old=counts(snap.rows),fresh=counts(next);
      compare.textContent=['Số dòng cũ → mới   '+snap.rows.length+' → '+next.length,...[...new Set([...old.keys(),...fresh.keys()])].map(k=>k+'   '+(old.get(k)||0)+' → '+(fresh.get(k)||0)+(fresh.has(k)?'':' ⚠ Sẽ bỏ môn này'))].join('\n');
-     omit.hidden=!!snap.job||![...old.keys()].some(k=>!fresh.has(k));
-     if(snap.job)compare.textContent='Tệp đã chọn gồm '+next.length+' dòng.';
+     omit.hidden=(!!snap.job&&!snap.expanded)||![...old.keys()].some(k=>!fresh.has(k));
+     if(snap.job&&!snap.expanded)compare.textContent='Tệp đã chọn gồm '+next.length+' dòng.';
      lines=next;check();
    }catch(e){if(id===seq)error.textContent=e.message;}
  };
@@ -148,8 +159,9 @@ document.addEventListener('click',e=>{
      const chain=await hashes(lines);
      if(!current())throw Error('Phiên làm việc đã thay đổi.');
      let result=snap;
+     if(snap.expanded&&!window.confirm('Xác nhận '+(replace?'thay thế':'xóa')+' toàn bộ '+snap.rows.length+' dòng còn lại của khối '+grade.value+' · '+year+' · '+period+'?'+(replace?' Danh sách mới gồm '+lines.length+' dòng.':'')))throw Error('Đã hủy trước khi ghi.');
      if(!audit.hidden&&!restart.checked){
-       result=await api('rosterStep',{...payload,rows:[],reconcile:true,observed:snap.rows.length,confirmRemaining:verify.value});
+       result=await api('rosterStep',{...payload,rows:[],reconcile:true,reviewed:matched,oldLeft:snap.job.left,confirmScope:[grade.value,year,period,snap.rows.length].join("|"),observed:snap.rows.length,confirmRemaining:verify.value});
      }
      if(!snap.job||restart.checked){
        result=await api('rosterBegin',{...payload,before:snap.rows.length,restart:restart.checked});
